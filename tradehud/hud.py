@@ -1,0 +1,110 @@
+"""The always-on-top window (GTK 3 through XWayland, which GNOME lets stay above the game)."""
+import os
+import shutil
+import subprocess
+
+os.environ.setdefault("GDK_BACKEND", "x11")  # keep-above is ignored for native Wayland windows
+
+import gi  # noqa: E402
+
+gi.require_version("Gtk", "3.0")
+gi.require_version("Gdk", "3.0")
+from gi.repository import Gdk, GLib, Gtk  # noqa: E402
+
+from .journal import Journal  # noqa: E402
+
+CSS = b"""
+window { background-color: rgba(10, 14, 20, 0.88); }
+label { color: #d8dee9; font-family: sans-serif; }
+.action { font-size: 22pt; font-weight: bold; }
+.BUY { color: #8fd18f; } .SELL { color: #f2c46d; } .FLY { color: #7fc8f8; } .MIXED { color: #f27d7d; }
+.warn { color: #f27d7d; }
+.small { font-size: 9pt; color: #8a94a6; }
+button { padding: 2px 8px; }
+"""
+
+
+def copy(text):
+    if shutil.which("wl-copy"):
+        subprocess.run(["wl-copy", text], check=False)
+    else:
+        Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD).set_text(text, -1)
+
+
+def run(load_route, describe, session_line):
+    route = load_route()
+    j = Journal()
+    j.catch_up()
+
+    win = Gtk.Window(title="Trade HUD")
+    win.set_keep_above(True)
+    win.set_decorated(False)
+    win.set_skip_taskbar_hint(True)
+    win.set_default_size(420, 150)
+    screen = win.get_screen()
+    visual = screen.get_rgba_visual()
+    if visual:
+        win.set_visual(visual)
+        win.set_app_paintable(True)
+    prov = Gtk.CssProvider()
+    prov.load_from_data(CSS)
+    Gtk.StyleContext.add_provider_for_screen(screen, prov, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+
+    box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2, margin=10)
+    title = Gtk.Label(xalign=0)
+    title.get_style_context().add_class("small")
+    action = Gtk.Label(xalign=0)
+    action.get_style_context().add_class("action")
+    l1, l2, l3 = (Gtk.Label(xalign=0) for _ in range(3))
+    session = Gtk.Label(xalign=0)
+    session.get_style_context().add_class("small")
+    row = Gtk.Box(spacing=6)
+    copy_btn = Gtk.Button(label="Copy system")
+    close_btn = Gtk.Button(label="×")
+    row.pack_start(copy_btn, False, False, 0)
+    row.pack_end(close_btn, False, False, 0)
+    for w in (title, action, l1, l2, l3, session, row):
+        box.pack_start(w, False, False, 0)
+
+    events = Gtk.EventBox()
+    events.add(box)
+    win.add(events)
+
+    def drag(_w, ev):
+        if ev.button == 1:
+            win.begin_move_drag(ev.button, int(ev.x_root), int(ev.y_root), ev.time)
+    events.connect("button-press-event", drag)
+    close_btn.connect("clicked", lambda *_: Gtk.main_quit())
+    state = {"target": None}
+    copy_btn.connect("clicked", lambda *_: state["target"] and copy(state["target"]))
+
+    def refresh():
+        nonlocal route
+        j.poll()
+        try:
+            route = load_route()
+        except SystemExit:
+            pass
+        a, b = route["legs"][0]["buy"], route["legs"][0]["sell"]
+        title.set_text(f"{a['station']} <-> {b['station']}  ·  {j.system or '?'}")
+        step, lines = describe(route, j)
+        ctx = action.get_style_context()
+        for c in ("BUY", "SELL", "FLY", "MIXED"):
+            ctx.remove_class(c)
+        ctx.add_class(step["action"])
+        action.set_text(lines[0])
+        rest = (lines[1:] + ["", "", ""])[:3]
+        for lab, text in zip((l1, l2, l3), rest):
+            lab.set_text(text.removeprefix("!! "))
+            (lab.get_style_context().add_class if text.startswith("!! ") else
+             lab.get_style_context().remove_class)("warn")
+        session.set_text(session_line(j))
+        state["target"] = step["target"]["system"] if step.get("target") else None
+        copy_btn.set_sensitive(bool(state["target"]) and step["action"] == "FLY")
+        return True
+
+    refresh()
+    GLib.timeout_add(1000, refresh)
+    win.connect("destroy", Gtk.main_quit)
+    win.show_all()
+    Gtk.main()

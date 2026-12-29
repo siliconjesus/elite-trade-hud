@@ -1,0 +1,3 @@
+#!/bin/sh
+# Run elite-trade-hud from anywhere: trade-hud plan | status | hud
+cd "$(dirname "$(readlink -f "$0")")" && exec python3 -m tradehud "$@"
