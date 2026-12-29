@@ -2,6 +2,7 @@
 import os
 import shutil
 import subprocess
+import traceback
 
 os.environ.setdefault("GDK_BACKEND", "x11")  # keep-above is ignored for native Wayland windows
 
@@ -58,12 +59,14 @@ def run(load_route, describe, session_line):
     l1, l2, l3 = (Gtk.Label(xalign=0) for _ in range(3))
     session = Gtk.Label(xalign=0)
     session.get_style_context().add_class("small")
+    error = Gtk.Label(xalign=0)
+    error.get_style_context().add_class("warn")
     row = Gtk.Box(spacing=6)
     copy_btn = Gtk.Button(label="Copy system")
     close_btn = Gtk.Button(label="×")
     row.pack_start(copy_btn, False, False, 0)
     row.pack_end(close_btn, False, False, 0)
-    for w in (title, action, l1, l2, l3, session, row):
+    for w in (title, action, l1, l2, l3, session, error, row):
         box.pack_start(w, False, False, 0)
 
     events = Gtk.EventBox()
@@ -79,6 +82,16 @@ def run(load_route, describe, session_line):
     copy_btn.connect("clicked", lambda *_: state["target"] and copy(state["target"]))
 
     def refresh():
+        # Never let an error stop the timer: show it and try again next second.
+        try:
+            update()
+            error.set_text("")
+        except Exception as e:  # noqa: BLE001
+            traceback.print_exc()
+            error.set_text(f"error: {e}"[:80])
+        return True
+
+    def update():
         nonlocal route
         j.poll()
         try:
@@ -101,7 +114,6 @@ def run(load_route, describe, session_line):
         session.set_text(session_line(j))
         state["target"] = step["target"]["system"] if step.get("target") else None
         copy_btn.set_sensitive(bool(state["target"]) and step["action"] == "FLY")
-        return True
 
     refresh()
     GLib.timeout_add(1000, refresh)

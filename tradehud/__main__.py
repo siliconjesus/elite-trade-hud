@@ -67,7 +67,12 @@ def describe(route, j):
     elif step["action"] == "SELL":
         lines = [f"SELL {leg['commodity']}", f"here: {where}", f"plan: {leg['sell_price']:,}/t (+{leg['profit']:,}/t)"]
     else:
-        lines = [f"FLY -> {t['system']}", t["station"] + f" ({t['ls']} ls{', surface' if t['planetary'] else ''})", step["note"]]
+        station = t["station"] + f" ({t['ls']} ls{', surface' if t['planetary'] else ''})"
+        if step["count"]:  # carrying the leg's commodity: it sells at the target
+            then = f"then SELL {step['count']} t {leg['commodity']} at {leg['sell_price']:,}/t"
+        else:  # empty: the target is where the leg buys
+            then = f"then BUY {leg['commodity']} at {leg['buy_price']:,}/t"
+        lines = [f"FLY -> {t['system']}", station, then]
     m = j.market()
     if m and step["action"] in ("BUY", "SELL"):
         item = next((x for x in m.get("Items", []) if leg["key"] in
