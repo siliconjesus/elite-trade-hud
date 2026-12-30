@@ -113,9 +113,10 @@ class Journal:
         c = read_json(self.dir / "Cargo.json") or {}
         out = {}
         for item in c.get("Inventory", []):
-            for n in (item.get("Name_Localised"), item.get("Name")):
-                if n:
-                    out[norm(n)] = out.get(norm(n), 0) + item.get("Count", 0)
+            # Index each item under both of its names, but count it once per name:
+            # "Consumer Technology" and "consumertechnology" normalize to the same key.
+            for k in {norm(n) for n in (item.get("Name_Localised"), item.get("Name")) if n}:
+                out[k] = out.get(k, 0) + item.get("Count", 0)
         return out
 
     def market(self):
