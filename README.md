@@ -58,3 +58,7 @@ the galaxy map.
   only stays on top of windowed games.
 - **Journal folder:** set `ED_JOURNAL_DIR` if the journals are not in the Steam library
   on `/mnt/games`.
+
+## License
+
+GPL-3.0-or-later. See `LICENSE`.

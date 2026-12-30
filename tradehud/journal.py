@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (c) 2026 siliconjesus
 """Read the Elite Dangerous journal folder: the live journal plus Cargo.json and Market.json."""
 import glob
 import json

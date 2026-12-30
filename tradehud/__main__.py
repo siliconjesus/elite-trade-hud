@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (c) 2026 siliconjesus
 """elite-trade-hud: plan a two-station trade loop, then show the next step beside the game.
 
 python3 -m tradehud plan [--radius 25] [--system NAME] [--cargo N] [--top 10] [--pick N]

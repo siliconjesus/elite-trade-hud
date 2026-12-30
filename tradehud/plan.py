@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (c) 2026 siliconjesus
 """Find two-station trade loops near a system using Spansh's station data."""
 import datetime
 import json

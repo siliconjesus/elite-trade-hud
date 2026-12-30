@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (c) 2026 siliconjesus
 """The always-on-top window (GTK 3 through XWayland, which GNOME lets stay above the game)."""
 import os
 import json

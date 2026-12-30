@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (c) 2026 siliconjesus
 """Work out the next step of a trade loop from where the ship is and what it carries.
 
 Nothing is stored between steps: the answer comes from the current station and the

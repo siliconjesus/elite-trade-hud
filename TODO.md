@@ -4,7 +4,7 @@ Status keys: `[ ]` to do, `[~]` in progress, `[!]` blocked, `[?]` idea, `[x]` do
 
 ## Next
 - [ ] First real session: check the steps, the market warnings and the window over the game
-- [ ] Decide on a GitHub repo, its visibility and license
+- [x] Public GitHub repo siliconjesus/elite-trade-hud, GPL-3.0-or-later (2026-12-29)
 
 ## Later
 - [?] Multi-stop routes (Spansh trade router) as well as two-station loops

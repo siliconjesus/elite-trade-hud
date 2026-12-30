@@ -1,3 +1,4 @@
 #!/bin/sh
 # Run elite-trade-hud from anywhere: trade-hud plan | status | hud
+# SPDX-License-Identifier: GPL-3.0-or-later
 cd "$(dirname "$(readlink -f "$0")")" && exec python3 -m tradehud "$@"
