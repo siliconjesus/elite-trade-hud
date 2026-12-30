@@ -145,25 +145,98 @@ def cmd_hud(a):
     run(load_route, describe, session_line, normal=a.normal, summary=summary)
 
 
+class _Fmt(argparse.HelpFormatter):
+    """Wrap descriptions by paragraph, keep the examples' layout, and show an
+    option's default only when it has a real one."""
+
+    def _fill_text(self, text, width, indent):
+        import textwrap
+        paras = []
+        for para in text.split("\n\n"):
+            if para.startswith(("examples:", "commands and")) or "\n  " in para:
+                paras.append(para)  # hand-laid-out block
+            else:
+                paras.append(textwrap.fill(" ".join(para.split()), width, initial_indent=indent,
+                                           subsequent_indent=indent, break_on_hyphens=False))
+        return "\n\n".join(paras)
+
+    def _get_help_string(self, action):
+        h = action.help or ""
+        if action.default not in (None, False, argparse.SUPPRESS) and "default" not in h:
+            h += " (default: %(default)s)"
+        return h
+
+
+def _options(parser):
+    """'--radius LY  (default 25) ...' lines for the top-level help."""
+    out = []
+    for act in parser._actions:
+        if not act.option_strings or act.dest == "help":
+            continue
+        flag = act.option_strings[-1] + (f" {act.metavar}" if act.metavar else "")
+        default = "" if act.default in (None, False) else f" (default {act.default:g})" \
+            if isinstance(act.default, float) else f" (default {act.default})"
+        out.append(f"    {flag:20} {act.help}{default}")
+    return out
+
+
 def main(argv=None):
-    ap = argparse.ArgumentParser(prog="tradehud")
-    sub = ap.add_subparsers(dest="cmd", required=True)
-    p = sub.add_parser("plan", help="find loops near you and save one")
-    p.add_argument("--system")
-    p.add_argument("--radius", type=float, default=25)
-    p.add_argument("--cargo", type=int)
-    p.add_argument("--jump", type=float, help="laden jump range in ly")
-    p.add_argument("--max-age", type=float, default=72, help="ignore prices older than this (hours)")
-    p.add_argument("--max-leg", type=float, default=30, help="longest distance between the two stations (ly)")
-    p.add_argument("--medium", action="store_true", help="medium pads are enough")
-    p.add_argument("--top", type=int, default=10)
-    p.add_argument("--pick", type=int, default=1)
+    ap = argparse.ArgumentParser(
+        prog="trade-hud", formatter_class=_Fmt,
+        description="Plan a two-station trade loop near you, then show the next step "
+                    "(BUY / FLY / SELL) in an overlay beside Elite Dangerous.")
+    sub = ap.add_subparsers(dest="cmd", required=True, metavar="COMMAND")
+
+    p = sub.add_parser(
+        "plan", formatter_class=_Fmt, help="find loops near you (Spansh data) and save one",
+        description="Search Spansh's station data for two-station loops near your current system, "
+                    "list the best by estimated credits per hour, and save one as the HUD's route "
+                    f"({ROUTE}).\n\nCargo and jump range come from your current ship's Loadout "
+                    "in the journal unless given.",
+        epilog="examples:\n"
+               "  trade-hud plan                       best loop within 25 ly\n"
+               "  trade-hud plan --pick 3              save the 3rd loop instead\n"
+               "  trade-hud plan --radius 40 --top 20  look further, list more\n"
+               "  trade-hud plan --cargo 324 --medium  plan for a smaller, medium-pad ship\n")
+    p.add_argument("--system", metavar="NAME", help="search around this system instead of your current one")
+    p.add_argument("--radius", metavar="LY", type=float, default=25, help="how far to search for stations, in ly")
+    p.add_argument("--cargo", metavar="TONNES", type=int, help="cargo capacity (default: your current ship's)")
+    p.add_argument("--jump", metavar="LY", type=float,
+                   help="laden jump range, for the time estimate (default: worked out from your ship)")
+    p.add_argument("--max-age", metavar="HOURS", type=float, default=72, help="ignore prices older than this")
+    p.add_argument("--max-leg", metavar="LY", type=float, default=30,
+                   help="longest distance between the two stations")
+    p.add_argument("--medium", action="store_true", help="include medium-pad stations (default: large pads only)")
+    p.add_argument("--top", metavar="N", type=int, default=10, help="how many loops to list")
+    p.add_argument("--pick", metavar="N", type=int, default=1, help="which listed loop to save")
     p.set_defaults(fn=cmd_plan)
-    sub.add_parser("status").set_defaults(fn=cmd_status)
-    h = sub.add_parser("hud", help="the window")
+
+    st = sub.add_parser(
+        "status", formatter_class=_Fmt, help="print the next step once and exit",
+        description="Read the journal, Cargo.json and Market.json and print the next step of the "
+                    "saved loop, the same as the overlay shows. Takes no options.")
+    st.set_defaults(fn=cmd_status)
+
+    h = sub.add_parser(
+        "hud", formatter_class=_Fmt, help="the overlay window",
+        description="Show the next step in a small overlay that stays above the game. Drag it "
+                    "with the left mouse button; it remembers where you leave it. Close it with x "
+                    "or Ctrl+C to print a session summary (trades, profit, credits per hour).",
+        epilog="The overlay rereads the saved route every second, so running `trade-hud plan` "
+               "again switches loops without restarting it.")
     h.add_argument("--normal", action="store_true",
-                   help="an ordinary keep-above window instead of the overlay popup")
+                   help="an ordinary keep-above window instead of the overlay "
+                        "(stays on top of windowed games only)")
     h.set_defaults(fn=cmd_hud)
+
+    ap.epilog = "\n".join(
+        ["commands and their options:"]
+        + ["  plan"] + _options(p)
+        + ["  status", "    (no options)"]
+        + ["  hud"] + _options(h)
+        + ["", "Run `trade-hud COMMAND --help` for details and examples.", "",
+           "Environment: ED_JOURNAL_DIR overrides the journal folder."])
+
     a = ap.parse_args(argv)
     a.fn(a)
 
