@@ -50,10 +50,13 @@ def save_pos(x, y):
     POS.write_text(json.dumps({"x": x, "y": y}))
 
 
-def run(load_route, describe, session_line, normal=False):
+def run(load_route, describe, session_line, normal=False, summary=None):
     """normal=False: an override-redirect popup, which GNOME draws above everything,
     a borderless-fullscreen game included; it is moved by dragging and remembers
     where it was left. normal=True: an ordinary keep-above window."""
+    import signal
+    import time
+    started = time.time()
     route = load_route()
     j = Journal()
     j.catch_up()
@@ -172,5 +175,15 @@ def run(load_route, describe, session_line, normal=False):
     refresh()
     GLib.timeout_add(1000, refresh)
     win.connect("destroy", Gtk.main_quit)
+    for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+        GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, sig, lambda *_: (Gtk.main_quit(), False)[1])
     win.show_all()
-    Gtk.main()
+    try:
+        Gtk.main()
+    finally:
+        try:
+            j.poll()  # pick up a sale made in the last second
+        except Exception:  # noqa: BLE001
+            pass
+        if summary:
+            print(summary(j, started), flush=True)

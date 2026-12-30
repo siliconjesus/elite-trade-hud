@@ -99,6 +99,36 @@ def session_line(j):
     return f"session: +{total / 1e6:.1f}M in {len(j.sales)} sales, ~{total / hours / 1e6:.0f}M/h"
 
 
+def summary(j, started):
+    """End-of-session report for the terminal."""
+    import datetime
+    import time as _time
+    secs = max(_time.time() - started, 1)
+    total = sum(s[3] for s in j.sales)
+    tonnes = sum(s[2] for s in j.sales)
+    spent = sum(b[3] for b in j.buys)
+    h, m = divmod(int(secs // 60), 60)
+    lines = [
+        "",
+        "Trade HUD session",
+        f"  time          {h}h {m:02d}m  ({datetime.datetime.fromtimestamp(started):%H:%M} to {datetime.datetime.now():%H:%M})",
+        f"  trades        {len(j.sales)} sales, {len(j.buys)} purchases, {tonnes:,} t sold",
+        f"  profit        {total:,} cr  ({total / 1e6:.1f}M)",
+        f"  per hour      {total / secs * 3600:,.0f} cr/h  ({total / secs * 3600 / 1e6:.0f}M/h)",
+    ]
+    if spent:
+        lines.append(f"  spent buying  {spent:,} cr")
+    if j.sales:
+        per = {}
+        for _, c, n, p in j.sales:
+            n0, p0 = per.get(c, (0, 0))
+            per[c] = (n0 + n, p0 + p)
+        lines.append("  by commodity")
+        for c, (n, p) in sorted(per.items(), key=lambda x: -x[1][1]):
+            lines.append(f"    {c:24} {n:>7,} t  {p:>15,} cr")
+    return "\n".join(lines)
+
+
 def cmd_status(a):
     route = load_route()
     j = Journal()
@@ -110,7 +140,7 @@ def cmd_status(a):
 
 def cmd_hud(a):
     from .hud import run
-    run(load_route, describe, session_line, normal=a.normal)
+    run(load_route, describe, session_line, normal=a.normal, summary=summary)
 
 
 def main(argv=None):

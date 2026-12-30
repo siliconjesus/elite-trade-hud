@@ -20,6 +20,10 @@ than this many hours, default 72), `--max-leg` (most ly between the two stations
 default 30), `--cargo` and `--jump` (taken from your current ship if left out),
 `--medium` (medium pads are enough), `--system` (search somewhere else).
 
+When the window closes (×, Ctrl+C in its terminal, or the session ending), it prints a
+summary to the terminal: time played, number of sales and purchases, tonnes sold, total
+profit, credits per hour and profit by commodity. Only trades made while it was open count.
+
 The loop is saved in `~/.config/elite-trade-hud/route.json`; the window rereads it, so
 running `plan` again switches the loop live.
 

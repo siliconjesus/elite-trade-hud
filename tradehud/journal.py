@@ -46,6 +46,7 @@ class Journal:
         self.unladen_mass = None
         self.credits = None
         self.sales = []  # (timestamp, commodity, count, profit) this session
+        self.buys = []  # (timestamp, commodity, count, total cost) this session
         self.session_start = None
 
     def _newest(self):
@@ -98,6 +99,9 @@ class Journal:
             self.cargo_capacity = e.get("CargoCapacity")
             self.max_jump = e.get("MaxJumpRange")
             self.unladen_mass = e.get("UnladenMass")
+        elif ev == "MarketBuy" and not replay:
+            self.buys.append((e.get("timestamp"), e.get("Type_Localised") or e.get("Type"),
+                              e.get("Count", 0), e.get("TotalCost", 0)))
         elif ev == "MarketSell" and not replay:
             profit = (e.get("SellPrice", 0) - e.get("AvgPricePaid", 0)) * e.get("Count", 0)
             self.sales.append((e.get("timestamp"), e.get("Type_Localised") or e.get("Type"),
