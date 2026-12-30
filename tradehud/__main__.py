@@ -27,6 +27,32 @@ def load_route():
         sys.exit(f"No route yet: run `python3 -m tradehud plan` first ({ROUTE})")
 
 
+PLANS = CONFIG / "plans.json"  # the last plan's whole list, for `pick`
+KEEP = 50  # loops kept for `pick`, however many `plan --top` lists
+
+
+def print_loops(loops, current=None, top=None):
+    for n, r in enumerate(loops[:top] if top else loops, 1):
+        x, y = r["legs"]
+        mark = "*" if current and _same(r, current) else " "
+        print(f"{mark}{n:2}. ~{r['per_hour'] / 1e6:4.0f}M/h  {r['per_loop'] / 1e6:4.1f}M per {r['minutes']} min"
+              f"  {x['buy']['system']} / {x['buy']['station']} ({x['buy']['ls']} ls)"
+              f" <-> {x['sell']['system']} / {x['sell']['station']} ({x['sell']['ls']} ls), {r['ly']} ly"
+              f"  | {x['commodity']} +{x['profit']:,}/t, back {y['commodity']} +{y['profit']:,}/t")
+
+
+def _same(a, b):
+    ids = lambda r: [(leg["buy"]["market_id"], leg["sell"]["market_id"], leg["key"]) for leg in r["legs"]]
+    return ids(a) == ids(b)
+
+
+def save_route(loop, n):
+    CONFIG.mkdir(parents=True, exist_ok=True)
+    ROUTE.write_text(json.dumps(loop, indent=1))
+    x = loop["legs"][0]
+    print(f"\nSaved loop {n}: {x['buy']['station']} <-> {x['sell']['station']} ({ROUTE})")
+
+
 def cmd_plan(a):
     j = Journal()
     j.catch_up()
@@ -43,17 +69,42 @@ def cmd_plan(a):
     ranked = planner.rank(loops, cargo, jump)
     if not ranked:
         sys.exit("No loops found: try a larger --radius or --max-age")
-    for n, r in enumerate(ranked[:a.top], 1):
-        x, y = r["legs"]
-        print(f"{n:2}. ~{r['per_hour'] / 1e6:4.0f}M/h  {r['per_loop'] / 1e6:4.1f}M per {r['minutes']} min"
-              f"  {x['buy']['system']} / {x['buy']['station']} ({x['buy']['ls']} ls)"
-              f" <-> {x['sell']['system']} / {x['sell']['station']} ({x['sell']['ls']} ls), {r['ly']} ly"
-              f"  | {x['commodity']} +{x['profit']:,}/t, back {y['commodity']} +{y['profit']:,}/t")
-    pick = ranked[a.pick - 1]
-    pick.update({"cargo": cargo, "planned_from": system})
+    import datetime
+    kept = ranked[:max(KEEP, a.top)]
+    for r in kept:
+        r.update({"cargo": cargo, "planned_from": system})
     CONFIG.mkdir(parents=True, exist_ok=True)
-    ROUTE.write_text(json.dumps(pick, indent=1))
-    print(f"\nSaved loop {a.pick} to {ROUTE}")
+    PLANS.write_text(json.dumps({"planned_at": datetime.datetime.now().isoformat(timespec="minutes"),
+                                 "system": system, "cargo": cargo, "loops": kept}, indent=1))
+    print_loops(kept, top=a.top)
+    if not 1 <= a.pick <= len(kept):
+        sys.exit(f"--pick must be 1 to {len(kept)}")
+    save_route(kept[a.pick - 1], a.pick)
+    print(f"Run `trade-hud pick N` to switch to another of these {len(kept)} loops without searching again.")
+
+
+def cmd_pick(a):
+    try:
+        plans = json.loads(PLANS.read_text())
+    except (OSError, ValueError):
+        sys.exit("No saved plan yet: run `trade-hud plan` first")
+    loops = plans["loops"]
+    try:
+        current = json.loads(ROUTE.read_text())
+    except (OSError, ValueError):
+        current = None
+    if a.n is None:
+        print(f"Loops from the plan at {plans['planned_at']} around {plans['system']} "
+              f"({plans['cargo']} t); * is the one the HUD follows:")
+        print_loops(loops, current, top=a.top)
+        if a.top and len(loops) > a.top:
+            print(f"   ... {len(loops) - a.top} more: `trade-hud pick --all`")
+        print("\nRun `trade-hud pick N` to switch.")
+        return
+    if not 1 <= a.n <= len(loops):
+        sys.exit(f"Pick a loop from 1 to {len(loops)}")
+    save_route(loops[a.n - 1], a.n)
+    print("A running overlay switches to it within a second.")
 
 
 def describe(route, j):
@@ -217,6 +268,20 @@ def main(argv=None):
                     "saved loop, the same as the overlay shows. Takes no options.")
     st.set_defaults(fn=cmd_status)
 
+    pk = sub.add_parser(
+        "pick", formatter_class=_Fmt, help="list the last plan's loops, or switch to another",
+        description="Without N, list the loops from the last `trade-hud plan` (no new search), "
+                    "with * on the one the HUD follows. With N, make loop N the HUD's route. "
+                    f"The list is kept in {PLANS}; prices in it are as old as that plan.",
+        epilog="examples:\n"
+               "  trade-hud pick         list the loops (top 10)\n"
+               "  trade-hud pick --all   list every saved loop\n"
+               "  trade-hud pick 3       follow loop 3\n")
+    pk.add_argument("n", metavar="N", type=int, nargs="?", help="the loop to follow, as numbered in the list")
+    pk.add_argument("--top", metavar="N", type=int, default=10, help="how many loops to list")
+    pk.add_argument("--all", dest="top", action="store_const", const=0, help="list every saved loop")
+    pk.set_defaults(fn=cmd_pick)
+
     h = sub.add_parser(
         "hud", formatter_class=_Fmt, help="the overlay window",
         description="Show the next step in a small overlay that stays above the game. Drag it "
@@ -232,6 +297,7 @@ def main(argv=None):
     ap.epilog = "\n".join(
         ["commands and their options:"]
         + ["  plan"] + _options(p)
+        + ["  pick [N]", "    N                    the loop to follow; leave it out to list them"] + _options(pk)
         + ["  status", "    (no options)"]
         + ["  hud"] + _options(h)
         + ["", "Run `trade-hud COMMAND --help` for details and examples.", "",

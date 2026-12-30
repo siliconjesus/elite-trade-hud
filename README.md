@@ -10,6 +10,8 @@ memory reading, and no network while flying.
 ```bash
 ./trade-hud plan              # find two-station loops near you (Spansh data) and save the best
 ./trade-hud plan --pick 3     # save the 3rd loop of the list instead
+./trade-hud pick              # list the last plan's loops again (no new search); * = current
+./trade-hud pick 4            # follow loop 4 from that list instead
 ./trade-hud status            # print the next step once
 ./trade-hud hud               # the overlay: drag it anywhere (it remembers), × closes it
 ./trade-hud hud --normal      # an ordinary keep-above window instead
@@ -24,8 +26,10 @@ When the window closes (×, Ctrl+C in its terminal, or the session ending), it p
 summary to the terminal: time played, number of sales and purchases, tonnes sold, total
 profit, credits per hour and profit by commodity. Only trades made while it was open count.
 
-The loop is saved in `~/.config/elite-trade-hud/route.json`; the window rereads it, so
-running `plan` again switches the loop live.
+The loop is saved in `~/.config/elite-trade-hud/route.json`, and the last plan's top 50
+loops in `plans.json` beside it for `pick`. The window rereads the route every second,
+so `plan` or `pick` switches the loop live. `pick` uses the prices from when you last ran
+`plan`; run `plan` again for fresh ones.
 
 ## How it decides
 
