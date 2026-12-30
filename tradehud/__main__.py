@@ -110,7 +110,7 @@ def cmd_status(a):
 
 def cmd_hud(a):
     from .hud import run
-    run(load_route, describe, session_line)
+    run(load_route, describe, session_line, normal=a.normal)
 
 
 def main(argv=None):
@@ -128,7 +128,10 @@ def main(argv=None):
     p.add_argument("--pick", type=int, default=1)
     p.set_defaults(fn=cmd_plan)
     sub.add_parser("status").set_defaults(fn=cmd_status)
-    sub.add_parser("hud").set_defaults(fn=cmd_hud)
+    h = sub.add_parser("hud", help="the window")
+    h.add_argument("--normal", action="store_true",
+                   help="an ordinary keep-above window instead of the overlay popup")
+    h.set_defaults(fn=cmd_hud)
     a = ap.parse_args(argv)
     a.fn(a)
 

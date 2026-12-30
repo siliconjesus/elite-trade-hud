@@ -1,5 +1,7 @@
 """The always-on-top window (GTK 3 through XWayland, which GNOME lets stay above the game)."""
 import os
+import json
+import pathlib
 import shutil
 import subprocess
 import traceback
@@ -32,16 +34,44 @@ def copy(text):
         Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD).set_text(text, -1)
 
 
-def run(load_route, describe, session_line):
+POS = pathlib.Path(os.environ.get("XDG_CONFIG_HOME", pathlib.Path.home() / ".config")) / "elite-trade-hud" / "window.json"
+
+
+def load_pos():
+    try:
+        p = json.loads(POS.read_text())
+        return int(p["x"]), int(p["y"])
+    except (OSError, ValueError, KeyError):
+        return None
+
+
+def save_pos(x, y):
+    POS.parent.mkdir(parents=True, exist_ok=True)
+    POS.write_text(json.dumps({"x": x, "y": y}))
+
+
+def run(load_route, describe, session_line, normal=False):
+    """normal=False: an override-redirect popup, which GNOME draws above everything,
+    a borderless-fullscreen game included; it is moved by dragging and remembers
+    where it was left. normal=True: an ordinary keep-above window."""
     route = load_route()
     j = Journal()
     j.catch_up()
 
-    win = Gtk.Window(title="Trade HUD")
-    win.set_keep_above(True)
-    win.set_decorated(False)
-    win.set_skip_taskbar_hint(True)
+    if normal:
+        win = Gtk.Window(title="Trade HUD")
+        win.set_keep_above(True)
+        win.set_decorated(False)
+        win.set_skip_taskbar_hint(True)
+    else:
+        win = Gtk.Window(type=Gtk.WindowType.POPUP)
     win.set_default_size(420, 150)
+    pos = load_pos()
+    if pos:
+        win.move(*pos)
+    elif not normal:
+        geo = Gdk.Display.get_default().get_monitor(0).get_geometry()
+        win.move(geo.x + geo.width - 460, geo.y + 60)
     screen = win.get_screen()
     visual = screen.get_rgba_visual()
     if visual:
@@ -73,10 +103,34 @@ def run(load_route, describe, session_line):
     events.add(box)
     win.add(events)
 
-    def drag(_w, ev):
-        if ev.button == 1:
+    grab = {}
+
+    def press(_w, ev):
+        if ev.button != 1:
+            return False
+        if normal:
             win.begin_move_drag(ev.button, int(ev.x_root), int(ev.y_root), ev.time)
-    events.connect("button-press-event", drag)
+        else:
+            x, y = win.get_position()
+            grab.update(dx=ev.x_root - x, dy=ev.y_root - y)
+        return True
+
+    def motion(_w, ev):
+        if grab:
+            win.move(int(ev.x_root - grab["dx"]), int(ev.y_root - grab["dy"]))
+        return True
+
+    def release(_w, ev):
+        if grab:
+            grab.clear()
+        save_pos(*win.get_position())
+        return True
+
+    events.add_events(Gdk.EventMask.BUTTON_PRESS_MASK | Gdk.EventMask.BUTTON_RELEASE_MASK
+                      | Gdk.EventMask.POINTER_MOTION_MASK)
+    events.connect("button-press-event", press)
+    events.connect("motion-notify-event", motion)
+    events.connect("button-release-event", release)
     close_btn.connect("clicked", lambda *_: Gtk.main_quit())
     state = {"target": None}
     copy_btn.connect("clicked", lambda *_: state["target"] and copy(state["target"]))

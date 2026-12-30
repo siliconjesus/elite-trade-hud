@@ -11,7 +11,8 @@ memory reading, and no network while flying.
 ./trade-hud plan              # find two-station loops near you (Spansh data) and save the best
 ./trade-hud plan --pick 3     # save the 3rd loop of the list instead
 ./trade-hud status            # print the next step once
-./trade-hud hud               # the window: drag it anywhere, × closes it
+./trade-hud hud               # the overlay: drag it anywhere (it remembers), × closes it
+./trade-hud hud --normal      # an ordinary keep-above window instead
 ```
 
 `plan` options: `--radius` (ly to search, default 25), `--max-age` (ignore prices older
@@ -46,7 +47,10 @@ the galaxy map.
   real stations only (no fleet carriers), large pad, no prohibited goods, enough
   supply and demand for a full hold. Credits per hour are estimates (jumps,
   supercruise distance and docking time).
-- **Window:** uses GTK 3 through XWayland (`GDK_BACKEND=x11`), so GNOME keeps it above
-  the game. Run Elite in borderless or windowed mode; exclusive fullscreen hides it.
+- **Window:** a GTK 3 popup through XWayland (`GDK_BACKEND=x11`). GNOME puts a
+  borderless-fullscreen game above ordinary "always on top" windows, but never above a
+  popup, so the overlay stays visible over the game. Its position is saved in
+  `~/.config/elite-trade-hud/window.json`. `--normal` gives an ordinary window that
+  only stays on top of windowed games.
 - **Journal folder:** set `ED_JOURNAL_DIR` if the journals are not in the Steam library
   on `/mnt/games`.
